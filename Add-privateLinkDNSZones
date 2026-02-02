@@ -5,10 +5,10 @@
 # ---------- KONFIGURATION ----------
 
 # IP-Adressen der Azure DNS Resolver (Inbound Endpoints)
-$AzureDns1 = "10.10.10.4"
+$AzureDns1 = "169.63.129.16"
 $AzureDns2 = "10.10.10.5"
 
-$ForwarderIPs = @($AzureDns1, $AzureDns2)
+$ForwarderIPs = @($AzureDns1,$AzureDns2)
 
 # Liste der Zonen OHNE privatelink Prefix
 $Zones = @(
@@ -97,43 +97,28 @@ $Zones = @(
 Import-Module DnsServer
 
 Write-Host "Starte Erstellung/Aktualisierung der Conditional Forwarder..." -ForegroundColor Cyan
-Write-Host "Forwarder IPs: $($ForwarderIPs -join ', ')" -ForegroundColor Cyan
-Write-Host ""
+Write-Host "Ziel-IPs: $($ForwarderIPs -join ', ')" -ForegroundColor Cyan
+Write-Host "----------------------------------------------------------"
 
 foreach ($zone in $Zones) {
-
-    Write-Host "Verarbeite Zone: $zone" -ForegroundColor Yellow
+    Write-Host "Verarbeite Zone: $zone" -NoNewline
 
     try {
-        $existing = Get-DnsServerConditionalForwarderZone -Name $zone -ErrorAction SilentlyContinue
-
+        $existing = Get-DnsServerZone -Name $zone -ErrorAction SilentlyContinue
+        
         if ($existing) {
-            Write-Host "  -> Existiert bereits. Aktualisiere Forwarder IPs..." -ForegroundColor DarkYellow
-
-            Set-DnsServerConditionalForwarderZone `
-                -Name $zone `
-                -MasterServers $ForwarderIPs
-
-            Write-Host "  -> Aktualisiert" -ForegroundColor Green
+            # WICHTIG: Set-DnsServerConditionalForwarderZone statt Add-... für Updates nutzen!
+            Set-DnsServerConditionalForwarderZone -Name $zone -MasterServers $ForwarderIPs -ErrorAction Stop
+            Write-Host " -> AKTUALISIERT" -ForegroundColor Green
         }
         else {
-            Write-Host "  -> Erstelle neuen Conditional Forwarder..." -ForegroundColor DarkYellow
-
-            Add-DnsServerConditionalForwarderZone `
-                -Name $zone `
-                -MasterServers $ForwarderIPs
-
-            Write-Host "  -> Erstellt" -ForegroundColor Green
+            Add-DnsServerConditionalForwarderZone -Name $zone -MasterServers $ForwarderIPs -ErrorAction Stop
+            Write-Host " -> NEU ERSTELLT" -ForegroundColor Green
         }
     }
     catch {
-        Write-Host "  !! Fehler bei Zone $zone" -ForegroundColor Red
-        Write-Host "     $_" -ForegroundColor Red
+        Write-Host " -> FEHLER: $($_.Exception.Message)" -ForegroundColor Red
     }
-
-    Write-Host ""
 }
 
-Write-Host "==============================================" -ForegroundColor Cyan
-Write-Host "Alle Zonen wurden verarbeitet." -ForegroundColor Green
-Write-Host "==============================================" -ForegroundColor Cyan
+Write-Host "`nAlle Zonen wurden verarbeitet." -ForegroundColor Cyan
